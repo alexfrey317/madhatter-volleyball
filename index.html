@@ -1,0 +1,681 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mad Hatter Volleyball</title>
+<link rel="icon" href="data:,">
+<style>
+:root{
+  --bg:#0d0b1d;--bg2:#15122b;--panel:#1c1838;--card:#241f47;--card2:#2c2657;--line:#3b3470;--line2:#5a4fb0;
+  --txt:#f1eeff;--mut:#9d95cf;--dim:#6c6499;--gold:#ffc83d;--win:#3ddc97;--up:#8b6cff;--low:#36c2e0;--live:#ff5d73;
+}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;font:14px/1.35 "Segoe UI",system-ui,sans-serif;color:var(--txt);
+  background:radial-gradient(1200px 600px at 10% -10%,#2a1c6b 0,transparent 60%),radial-gradient(900px 500px at 100% 0,#0e3a52 0,transparent 55%),var(--bg);min-height:100vh}
+header{position:sticky;top:0;z-index:5;background:rgba(13,11,29,.85);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:22px;padding:10px 22px}
+.logo{font-weight:900;font-size:20px;letter-spacing:2px;text-transform:uppercase;font-style:italic;
+  background:linear-gradient(90deg,var(--gold),#ff8a5b);-webkit-background-clip:text;background-clip:text;color:transparent;white-space:nowrap}
+nav{display:flex;gap:4px}
+nav button{background:none;border:0;color:var(--mut);font:600 13px inherit;font-family:inherit;padding:8px 14px;border-radius:8px;cursor:pointer;text-transform:uppercase;letter-spacing:1px}
+nav button:hover{color:var(--txt)}
+nav button.on{background:var(--card2);color:var(--txt);box-shadow:inset 0 -2px 0 var(--gold)}
+.stages{display:flex;align-items:center;padding:0 22px 10px;gap:0;overflow-x:auto}
+.stg{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:1px;white-space:nowrap}
+.stg i{width:10px;height:10px;border-radius:50%;border:2px solid var(--dim);display:inline-block}
+.stg.done{color:var(--mut)}.stg.done i{background:var(--win);border-color:var(--win)}
+.stg.cur{color:var(--gold)}.stg.cur i{border-color:var(--gold);box-shadow:0 0 0 4px rgba(255,200,61,.2)}
+.bar{flex:0 0 28px;height:2px;background:var(--line);margin:0 8px}.bar.done{background:var(--win)}
+
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px;padding:18px 22px 60px}
+@media (max-width:1100px){.layout{grid-template-columns:1fr}aside{position:static!important}}
+aside{position:sticky;top:96px;align-self:start;display:flex;flex-direction:column;gap:12px}
+h2{font-size:13px;margin:4px 0 12px;text-transform:uppercase;letter-spacing:2px;color:var(--mut)}
+h2 b{color:var(--txt)}
+.mut{color:var(--mut)}
+.b{background:linear-gradient(135deg,var(--up),#5b3cc4);color:#fff;border:0;border-radius:8px;padding:9px 16px;font:700 13px inherit;font-family:inherit;cursor:pointer;letter-spacing:.5px}
+.b.ghost{background:var(--card2);border:1px solid var(--line)}
+.b.danger{background:linear-gradient(135deg,#ff4d6a,#c2183a);box-shadow:0 4px 18px rgba(255,77,106,.3)}
+.b.big{padding:14px 22px;font-size:15px;box-shadow:0 6px 24px rgba(139,108,255,.35)}
+input,select{background:#0f0c22;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 8px;font:inherit}
+input:focus,select:focus{outline:2px solid var(--gold);outline-offset:-1px}
+input[type=number]{-moz-appearance:textfield}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+input.sc{width:100%;height:100%;border:0;border-radius:0;background:transparent;text-align:center;font-weight:800;font-size:16px;padding:0}
+input.sc:disabled{opacity:.25}
+.cell{background:#0f0c22;border-left:1px solid var(--line);display:flex;align-items:stretch}
+.cell.warn{box-shadow:inset 0 0 0 2px #f0a43a}
+.note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--gold);padding:10px 14px;border-radius:8px;margin-bottom:14px}
+
+/* ---- court sidebar ---- */
+.courts-h{display:flex;justify-content:space-between;align-items:baseline}
+.ct{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;transition:border-color .15s}
+.ct:hover{border-color:var(--line2)}
+.ct-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.ct-n{font-weight:900;font-size:15px;letter-spacing:1px}
+.ct-l{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:1px}
+.pill{font-size:10px;font-weight:800;letter-spacing:1px;padding:3px 8px;border-radius:20px;text-transform:uppercase}
+.pill.live{background:rgba(255,93,115,.15);color:var(--live)}
+.pill.live:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--live);margin-right:5px;vertical-align:1px}
+.pill.open{background:rgba(61,220,151,.12);color:var(--win)}
+.floor{position:relative;background:#2c5d9e;border-radius:6px;padding:7px}
+.floor-in{background:linear-gradient(180deg,#f29a4a,#e27f2e);border:2px solid #fff;border-radius:2px;position:relative}
+.half{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 9px;min-height:42px;color:#2a1405;font-weight:700;font-size:13px}
+.half .nm div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.half .s{font-size:20px;font-weight:900;min-width:26px;text-align:right}
+.half.w{background:rgba(255,255,255,.28)}
+.half.l{opacity:.55}
+.net{height:0;border-top:3px solid #fff;position:relative;margin:0 -9px}
+.net:after{content:"";position:absolute;left:0;right:0;top:-1px;height:3px;background:repeating-linear-gradient(90deg,transparent 0 5px,rgba(0,0,0,.35) 5px 7px)}
+.floor.free .floor-in{background:linear-gradient(180deg,#5b5a78,#4a4966);border-color:#ffffff55}
+.floor.free .half{color:#e9e7ff99;justify-content:center;font-weight:800;letter-spacing:3px}
+.ct-f{font-size:11px;color:var(--mut);margin-top:7px}
+
+/* ---- pool & swiss ---- */
+.rounds{display:flex;gap:18px;overflow-x:auto;padding-bottom:12px}
+.col{flex:1 1 0;min-width:200px}
+.colh{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;padding-bottom:8px;border-bottom:2px solid var(--line)}
+.colh.random{border-color:#ff8a5b}.colh.swiss{border-color:var(--up)}
+.colh .t{font-weight:900;font-size:15px;letter-spacing:1px;text-transform:uppercase}
+.colh .k{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:1px}
+.tag{font-size:10px;font-weight:800;padding:2px 7px;border-radius:10px;letter-spacing:.5px;text-transform:uppercase}
+.tag.random{background:rgba(255,138,91,.15);color:#ff9d76}.tag.swiss{background:rgba(139,108,255,.18);color:#b8a6ff}
+.mlabel{font-size:10px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:1.2px;margin:12px 2px 4px;display:flex;justify-content:space-between}
+.mx{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+.tr{display:grid;align-items:stretch;min-height:46px;border-top:1px solid var(--line)}
+.tr:first-child{border-top:0}
+.tr .nm{padding:5px 10px;display:flex;flex-direction:column;justify-content:center;min-width:0;border-left:3px solid transparent}
+.tr .nm div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr.w .nm{border-left-color:var(--win);font-weight:700}
+.tr.w{background:linear-gradient(90deg,rgba(61,220,151,.16),transparent 70%)}
+.tr.l{color:var(--mut)}
+.rec{font-size:10px;color:var(--gold);margin-left:6px;font-weight:700}
+.half .rec{color:#6b2d00;background:rgba(255,255,255,.45);padding:0 4px;border-radius:3px}
+.rp{font-size:10px;font-weight:800;color:#fff;background:var(--live);border-radius:3px;padding:1px 6px;margin-top:3px;align-self:flex-start;letter-spacing:.3px}
+.tr.rep{background:rgba(255,60,85,.22)!important;box-shadow:inset 0 0 0 2px var(--live)}
+.tr.rep .nm{border-left-color:var(--live)}
+.half.rep{background:rgba(200,20,45,.6);color:#fff;opacity:1}
+.wait{border:2px dashed var(--line);border-radius:10px;padding:34px 12px;text-align:center;color:var(--mut)}
+.arrow{align-self:center;color:var(--line2);font-size:22px;flex:0 0 auto;margin:0 -10px}
+
+/* ---- bracket ---- */
+.bk-title{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:900;letter-spacing:2px;text-transform:uppercase;margin:8px 0 14px}
+.bk-title:after{content:"";flex:1;height:2px;background:linear-gradient(90deg,currentColor,transparent);opacity:.5}
+.bk-title.up{color:#b8a6ff}.bk-title.low{color:#7fd8ee}
+.bk-wrap{overflow-x:auto;padding-bottom:8px;margin-bottom:30px}
+.bracket{display:grid;row-gap:22px;align-items:center;min-width:max-content}
+.conn{align-self:stretch;position:relative}
+.conn:before{content:"";position:absolute;left:0;right:50%;top:calc(25% + 10px);bottom:calc(25% - 10px);border:2px solid var(--line2);border-left:0;border-radius:0 8px 8px 0}
+.conn:after{content:"";position:absolute;left:50%;right:0;top:calc(50% + 10px);border-top:2px solid var(--line2)}
+.conn2{border-top:2px solid var(--line2);margin-top:20px;align-self:center}
+.seed{display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;background:var(--card2);color:var(--gold)}
+.up .seed{background:rgba(139,108,255,.25)}.low .seed{background:rgba(54,194,224,.2)}
+.sw{display:flex;align-items:center;justify-content:center;font-weight:900;font-size:18px;background:var(--card2)}
+.tr.w .sw{color:var(--win)}
+.gh{display:grid;font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:1px;text-align:center;padding:3px 0;background:var(--bg2)}
+.champ{align-self:center;margin-top:20px;border-radius:14px;padding:18px 14px;text-align:center;
+  background:linear-gradient(160deg,rgba(255,200,61,.22),rgba(36,31,71,.9) 60%);border:2px solid var(--gold);box-shadow:0 0 30px rgba(255,200,61,.18)}
+.champ.tbd{border-style:dashed;border-color:var(--line2);background:var(--panel);box-shadow:none}
+.champ .t{font-size:34px}
+.champ .k{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--gold);font-weight:800;margin:4px 0 8px}
+.champ.tbd .k{color:var(--mut)}
+.champ .nm{font-weight:800;font-size:15px}
+.ctl{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:18px}
+
+/* ---- standings ---- */
+table{border-collapse:separate;border-spacing:0;width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+th,td{padding:8px 12px;text-align:left}
+th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:1px;background:var(--bg2)}
+td{border-top:1px solid #2b2556}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.cut td{border-top:2px solid var(--gold)}
+.rk{font-weight:900;color:var(--mut)}
+.chipb{font-size:10px;font-weight:800;padding:2px 8px;border-radius:10px;text-transform:uppercase;letter-spacing:.5px}
+.chipb.up{background:rgba(139,108,255,.25);color:#c9bbff}.chipb.low{background:rgba(54,194,224,.18);color:#8fe3f5}
+.board{display:flex;gap:12px;overflow-x:auto;margin-top:8px}
+.bcol{flex:0 0 160px}
+.bucket{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:8px;padding:6px}
+.bucket h4{margin:0 0 4px;font-size:13px;color:var(--gold)}
+.chip{font-size:12px;padding:3px 7px;background:var(--card2);border-radius:4px;margin:3px 0}
+
+/* ---- setup ---- */
+.pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.pairs label{display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.pairs label b{width:26px;color:var(--gold);font-weight:900}
+.pairs input{flex:1;min-width:0}
+.pairs input::placeholder{color:var(--dim);font-style:italic}
+.cfg-row{display:flex;gap:12px;flex-wrap:wrap}
+.cfg{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:1px}
+.cfg select{font-size:15px;font-weight:700;min-width:90px}
+.byetag{align-self:center;padding:0 10px;font-size:10px;font-weight:800;letter-spacing:1px;color:var(--mut)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
+</style>
+</head>
+<body>
+<header><div class="top"><div class="logo">🎩 Mad Hatter Volleyball</div><nav id="nav"></nav></div><div class="stages" id="stages"></div></header>
+<div class="layout"><main id="app"></main><aside id="courts"></aside></div>
+<script>
+const KEY = 'madhatter-volleyball-v1';
+const TABS = { setup: 'Setup', rounds: 'Pool & Swiss', standings: 'Standings', playoffs: 'Playoffs' };
+const LIMITS = { pairs: [8, 40], random: [0, 8], swiss: [0, 8] };
+const DEFAULT_CONFIG = { pairs: 16, random: 2, swiss: 3 };
+
+const fresh = (config = DEFAULT_CONFIG) => ({ tab: 'setup', config: { ...config }, pairs: blankPairs(config.pairs), rounds: [], bestOf: {}, playoff: null });
+const blankPairs = n => Array.from({ length: n }, () => ['', '']);
+const P = () => S.config.pairs, COURTS = () => S.config.pairs / 4;
+const typesOf = c => [...Array(c.random).fill('random'), ...Array(c.swiss).fill('swiss')];
+const TYPES = () => typesOf(S.config);
+
+// ---------- bracket shape ----------
+const ROUND_NAMES = ['Final', 'Semifinal', 'Quarterfinal', 'Round of 16', 'Round of 32'];
+const bracketSize = k => 2 ** Math.ceil(Math.log2(k));
+const roundCount = k => Math.log2(bracketSize(k));
+const roundName = (r, nr) => ROUND_NAMES[nr - 1 - r];
+const boFor = name => S.bestOf[name] ?? (name === 'Final' ? 3 : 1);
+// Standard seeding (1 v 8, 4 v 5, 2 v 7, 3 v 6 ...); slots past the team count are byes for the top seeds.
+function seedOrder(size) { let o = [0]; while (o.length < size) { const n = o.length * 2; o = o.flatMap(s => [s, n - 1 - s]); } return o; }
+
+// ---------- loading: anything loaded must have the exact shape, or the page could fail and lock you out of Reset ----------
+const isScore = v => v === null || (Number.isInteger(v) && v >= 0 && v <= 99);
+const isGames = gs => Array.isArray(gs) && gs.length === 3 && gs.every(g => g && isScore(g.a) && isScore(g.b));
+const inRange = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
+const validConfig = c => !!c && inRange(c.pairs, LIMITS.pairs) && c.pairs % 4 === 0 && inRange(c.random, LIMITS.random) && inRange(c.swiss, LIMITS.swiss) && c.random + c.swiss > 0;
+function migrate(x) { // files saved before the format became configurable
+  if (!x.config) x.config = { ...DEFAULT_CONFIG };
+  if (x.bestOf && 'semi' in x.bestOf) x.bestOf = { Semifinal: x.bestOf.semi, Final: x.bestOf.final };
+  if (x.playoff) for (const k of ['upper', 'lower']) { const b = x.playoff[k]; if (b?.semis) x.playoff[k] = { teams: b.teams, rounds: [b.semis, [b.final]] }; }
+  return x;
+}
+function valid(x) {
+  try {
+    migrate(x);
+    const c = x.config; if (!validConfig(c)) return false;
+    const n = c.pairs, types = typesOf(c), isTeam = t => Array.isArray(t) && t.length === 2 && t.every(v => Number.isInteger(v) && v >= 0 && v < n);
+    if (!Array.isArray(x.pairs) || x.pairs.length !== n || !x.pairs.every(p => Array.isArray(p) && p.length === 2 && p.every(s => typeof s === 'string'))) return false;
+    if (!Array.isArray(x.rounds) || x.rounds.length > types.length || !x.rounds.every((r, i) => r.type === types[i] && Array.isArray(r.courts) && r.courts.length === n / 4
+      && r.courts.every(g => isTeam(g.ta) && isTeam(g.tb) && isScore(g.a) && isScore(g.b)))) return false;
+    if (!x.bestOf || typeof x.bestOf !== 'object' || !Object.values(x.bestOf).every(v => v === 1 || v === 3)) return false;
+    const k = n / 4, size = bracketSize(k);
+    if (x.playoff !== null && !['upper', 'lower'].every(b => {
+      const bk = x.playoff[b];
+      return bk.teams.length === k && bk.teams.every(isTeam) && bk.rounds.length === roundCount(k)
+        && bk.rounds.every((rd, r) => rd.length === size >> (r + 1) && rd.every(isGames));
+    })) return false;
+    if (!TABS[x.tab]) x.tab = 'setup';
+    return true;
+  } catch { return false; }
+}
+function parseState(txt) { try { const x = JSON.parse(txt); return x && valid(x) ? x : null; } catch { return null; } }
+const savedTxt = localStorage.getItem(KEY);
+let S = parseState(savedTxt) || fresh();
+if (savedTxt && !parseState(savedTxt)) localStorage.setItem(KEY + '-unreadable', savedTxt); // keep it, never silently lose data
+const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const defaultName = (i, j) => `${i + 1}${'AB'[j]}`; // shown greyed out; used when the box is left empty
+const playerName = (i, j) => S.pairs[i][j].trim() || defaultName(i, j);
+const pairName = i => `${playerName(i, 0)} & ${playerName(i, 1)}`;
+const done = g => g.a != null && g.b != null && g.a !== g.b;
+const roundDone = r => r.courts.every(done);
+const key = (x, y) => x < y ? x + '-' + y : y + '-' + x;
+
+// A game to 21, win by 2, cap 25. Pool games also have a 20 minute cap, so this only warns.
+function oddScore(a, b) {
+  if (a == null || b == null) return false;
+  const w = Math.max(a, b), l = Math.min(a, b);
+  if (w === l || w > 25) return true;
+  if (w < 21) return false; // time cap
+  if (w === 21) return l > 19;
+  return w === 25 ? l < 23 : w - l !== 2;
+}
+
+function stats(rounds = S.rounds) {
+  const st = Array.from({ length: P() }, (_, i) => ({ i, w: 0, l: 0, pf: 0, pa: 0 }));
+  for (const r of rounds) for (const g of r.courts) {
+    if (!done(g)) continue;
+    const aWon = g.a > g.b;
+    for (const p of g.ta) { st[p].pf += g.a; st[p].pa += g.b; aWon ? st[p].w++ : st[p].l++; }
+    for (const p of g.tb) { st[p].pf += g.b; st[p].pa += g.a; aWon ? st[p].l++ : st[p].w++; }
+  }
+  return st;
+}
+const ranked = (rounds = S.rounds) =>
+  stats(rounds).sort((x, y) => y.w - x.w || (y.pf - y.pa) - (x.pf - x.pa) || y.pf - x.pf || x.i - y.i);
+
+function history() {
+  const part = {}, opp = {};
+  for (const r of S.rounds) for (const g of r.courts) {
+    part[key(...g.ta)] = (part[key(...g.ta)] || 0) + 1;
+    part[key(...g.tb)] = (part[key(...g.tb)] || 0) + 1;
+    for (const x of g.ta) for (const y of g.tb) opp[key(x, y)] = (opp[key(x, y)] || 0) + 1;
+  }
+  return { part, opp };
+}
+
+// Team [a,b] vs [c,d]: repeat partnerships dominate, repeat opponents break ties.
+function cost(h, a, b, c, d) {
+  const T = (x, y) => h.part[key(x, y)] || 0, O = (x, y) => h.opp[key(x, y)] || 0;
+  return 100 * (T(a, b) + T(c, d)) + O(a, c) + O(a, d) + O(b, c) + O(b, d);
+}
+
+function bestSplit(h, q) {
+  let best = null;
+  for (const [i, j, k, l] of [[0, 3, 1, 2], [0, 2, 1, 3], [0, 1, 2, 3]]) {
+    const c = cost(h, q[i], q[j], q[k], q[l]);
+    if (!best || c < best.c) best = { c, ta: [q[i], q[j]], tb: [q[k], q[l]] };
+  }
+  return best;
+}
+const courtStarts = () => [...Array(COURTS()).keys()].map(c => c * 4);
+
+function genRandom() {
+  const h = history(), n = P();
+  let best = null;
+  for (let t = 0; t < 4000 && (!best || best.c > 0); t++) {
+    const o = [...Array(n).keys()];
+    for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+    const courts = courtStarts().map(s => ({ ta: [o[s], o[s + 1]], tb: [o[s + 2], o[s + 3]], a: null, b: null }));
+    const c = courts.reduce((sum, g) => sum + cost(h, ...g.ta, ...g.tb), 0);
+    if (!best || c < best.c) best = { c, courts };
+  }
+  return best.courts;
+}
+
+// Swiss: ranks 1-4 on court 1, 5-8 on court 2, ... If a repeat partnership is unavoidable,
+// swap up to two pairs across court boundaries (each at most 4 ranks apart), fewest repeats first,
+// then the least rank movement.
+function genSwiss() {
+  const h = history(), base = ranked().map(s => s.i), n = P();
+  const evalOrder = (o, moved) => {
+    const courts = courtStarts().map(s => bestSplit(h, o.slice(s, s + 4)));
+    return { courts, moved, rep: courts.reduce((sum, c) => sum + Math.floor(c.c / 100), 0) };
+  };
+  const swaps = [];
+  for (let x = 0; x < n; x++) for (let y = x + 1; y <= x + 4 && y < n; y++) if ((x >> 2) !== (y >> 2)) swaps.push([x, y]);
+  let best = evalOrder(base, 0);
+  const consider = list => {
+    const o = [...base]; let moved = 0;
+    for (const [x, y] of list) { [o[x], o[y]] = [o[y], o[x]]; moved += y - x; }
+    const e = evalOrder(o, moved);
+    if (e.rep < best.rep || (e.rep === best.rep && e.moved < best.moved)) best = e;
+  };
+  if (best.rep) swaps.forEach(s => consider([s]));
+  if (best.rep) swaps.forEach((s, i) => swaps.slice(i + 1).forEach(t => {
+    if (new Set([...s, ...t]).size === 4) consider([s, t]);
+  }));
+  return best.courts.map(c => ({ ta: c.ta, tb: c.tb, a: null, b: null }));
+}
+
+function genRound() {
+  const type = TYPES()[S.rounds.length];
+  S.rounds.push({ type, courts: type === 'random' ? genRandom() : genSwiss() });
+}
+
+// Upper = top half of the standings, lower = bottom half. Inside each half: snake (#1+#last, #2+#second-last ...).
+function playoffTeams() {
+  const o = ranked().map(s => s.i), half = P() / 2;
+  const snake = h => [...Array(half / 2).keys()].map(t => [h[t], h[half - 1 - t]]);
+  return { upper: snake(o.slice(0, half)), lower: snake(o.slice(half)) };
+}
+const emptyGames = () => [0, 1, 2].map(() => ({ a: null, b: null }));
+function makePlayoff() {
+  const t = playoffTeams(), k = P() / 4, size = bracketSize(k);
+  const mk = teams => ({ teams, rounds: [...Array(roundCount(k)).keys()].map(r => Array.from({ length: size >> (r + 1) }, emptyGames)) });
+  return { upper: mk(t.upper), lower: mk(t.lower) };
+}
+const lockPlayoffs = () => { S.playoff = makePlayoff(); };
+function series(games, bo) {
+  const need = Math.ceil(bo / 2); let a = 0, b = 0, win = null, last = -1;
+  for (const [k, g] of games.slice(0, bo).entries()) { // games count in order; a gap ends the series so far
+    if (win != null || !done(g)) break;
+    g.a > g.b ? a++ : b++; last = k;
+    if (a === need) win = 0; if (b === need) win = 1;
+  }
+  return { a, b, win, last };
+}
+function bracketState(bk) {
+  const k = bk.teams.length, ord = seedOrder(bracketSize(k)), nr = bk.rounds.length, rounds = [];
+  for (let r = 0; r < nr; r++) {
+    const name = roundName(r, nr), bo = boFor(name), prev = rounds[r - 1];
+    rounds.push(bk.rounds[r].map((games, j) => {
+      const seeds = r === 0 ? [ord[2 * j], ord[2 * j + 1]].map(s => s < k ? s : 'bye') : [prev[2 * j].winner, prev[2 * j + 1].winner];
+      const bye = seeds.includes('bye'), known = !bye && !seeds.includes(null);
+      const s = bye ? { a: 0, b: 0, win: seeds[0] === 'bye' ? 1 : 0, last: -1 } : known ? series(games, bo) : { a: 0, b: 0, win: null, last: -1 };
+      return { r, j, name, bo, games, seeds, bye, known, ...s, winner: s.win == null ? null : seeds[s.win] };
+    }));
+  }
+  return { rounds, champ: rounds[nr - 1][0].winner };
+}
+// Each first-round match gets the next court; a later match plays on the court of its first feeder that was played there.
+function courtPlan() {
+  const plan = {}, courts = COURTS(); let next = 0;
+  for (const k of ['upper', 'lower']) bracketState(S.playoff[k]).rounds.forEach((round, r) => round.forEach((m, j) => {
+    if (m.bye) return;
+    const feeder = r ? [plan[`${k}-${r - 1}-${2 * j}`], plan[`${k}-${r - 1}-${2 * j + 1}`]].find(Boolean) : null;
+    plan[`${k}-${r}-${j}`] = feeder ?? (next++ % courts) + 1;
+  }));
+  return plan;
+}
+
+// ---------- rendering ----------
+let LIVE = stats(); // current pool + Swiss records, refreshed on every render
+// "round-court-side" -> round number where that same two-pair team already played together
+function repeatMap() {
+  const first = {}, out = {};
+  S.rounds.forEach((r, idx) => r.courts.forEach((g, ci) => [['a', g.ta], ['b', g.tb]].forEach(([s, t]) => {
+    const k = key(...t);
+    if (k in first) out[`${idx}-${ci}-${s}`] = first[k] + 1; else first[k] = idx;
+  })));
+  return out;
+}
+let REPEAT = repeatMap();
+const repBadge = r => r ? `<div class="rp" title="These two pairs were already teammates in Round ${r}">⚠ Repeat team · R${r}</div>` : '';
+const withRec = p => `${esc(pairName(p))}<span class="rec">${LIVE[p].w}-${LIVE[p].l}</span>`;
+const lines = t => t.map(p => `<div>${withRec(p)}</div>`).join('');
+const BK = { upper: 'Upper', lower: 'Lower' };
+const plural = name => name.startsWith('Round of') ? name : name + 's';
+const matchLabel = m => m.name === 'Final' ? 'Final' : `${m.name} ${m.j + 1}`;
+const playoffNames = () => { const nr = roundCount(P() / 4); return [...Array(nr).keys()].map(r => roundName(r, nr)); };
+
+function stages() {
+  const pool = TYPES().map((t, i) => `R${i + 1} ${t === 'random' ? 'Random' : 'Swiss'}`), names = playoffNames();
+  const list = [...pool, ...names.map(plural)];
+  let cur;
+  if (!S.playoff) { const i = S.rounds.findIndex(r => !roundDone(r)); cur = i < 0 ? S.rounds.length : i; }
+  else {
+    const st = ['upper', 'lower'].map(k => bracketState(S.playoff[k]));
+    const r = names.findIndex((_, r) => st.some(s => s.rounds[r].some(m => m.win == null)));
+    cur = pool.length + (r < 0 ? names.length : r);
+  }
+  return { list, cur };
+}
+
+function playoffMatches() {
+  const plan = courtPlan();
+  return ['upper', 'lower'].flatMap(k => bracketState(S.playoff[k]).rounds.flat()
+    .filter(m => !m.bye).map(m => ({ ...m, k, bk: S.playoff[k], court: plan[`${k}-${m.r}-${m.j}`] })));
+}
+const firstOpenGame = m => m.games.slice(0, m.bo).findIndex(g => !done(g));
+const scoreId = (m, gi, s) => `p-${m.k}-${m.r}-${m.j}-${gi}-${s}`;
+
+function courtStatus() {
+  const n = COURTS();
+  if (!S.playoff) {
+    const idx = S.rounds.length - 1, r = S.rounds[idx], types = TYPES();
+    if (!r || roundDone(r)) {
+      const next = !r ? 'Generate Round 1 to start' : idx < types.length - 1 ? `Next up: Round ${idx + 2}` : 'Next up: lock playoff teams';
+      return [...Array(n)].map(() => ({ state: 'open', foot: next }));
+    }
+    return r.courts.map((g, ci) => ({
+      label: `Round ${idx + 1} · ${types[idx] === 'random' ? 'Random' : 'Swiss'}`,
+      teams: [g.ta, g.tb], rep: ['a', 'b'].map(s => REPEAT[`${idx}-${ci}-${s}`]), scores: [g.a, g.b], win: done(g) ? (g.a > g.b ? 0 : 1) : null,
+      state: done(g) ? 'open' : 'live', foot: done(g) ? 'Finished · waiting on the other courts' : '',
+      tab: 'rounds', jump: `s-${idx}-${ci}-${g.a == null ? 'a' : 'b'}`,
+    }));
+  }
+  const all = playoffMatches();
+  return [...Array(n).keys()].map(c => {
+    const here = all.filter(m => m.court === c + 1), cur = here.filter(m => m.known).pop();
+    if (!cur) return { state: 'open', foot: here.length ? 'Waiting for earlier matches' : 'Free for open play' };
+    const later = here.find(m => m.r > cur.r), gi = firstOpenGame(cur), g0 = cur.games[0];
+    return {
+      label: `${BK[cur.k]} ${matchLabel(cur)} · Bo${cur.bo}`, teams: cur.seeds.map(s => cur.bk.teams[s]),
+      scores: cur.bo === 1 ? [g0.a, g0.b] : [cur.a, cur.b], win: cur.win, state: cur.win == null ? 'live' : 'open',
+      foot: cur.win == null ? (cur.bo === 1 ? '' : `Game ${gi + 1} · series score shown`)
+        : later ? `${BK[later.k]} ${matchLabel(later)} plays here next` : cur.name === 'Final' ? '🏆 Champion decided · free for open play' : 'Free for open play',
+      tab: 'playoffs', jump: cur.win == null && gi >= 0 ? scoreId(cur, gi, cur.games[gi].a == null ? 'a' : 'b') : null,
+    };
+  });
+}
+
+function viewCourts() {
+  const cs = courtStatus(), used = cs.filter(c => c.state === 'live').length;
+  return `<div class="courts-h"><h2>Courts</h2><span class="mut">${used}/${cs.length} in use</span></div>` + cs.map((c, i) => {
+    const half = k => `<div class="half ${c.win == null ? '' : c.win === k ? 'w' : 'l'} ${c.rep?.[k] ? 'rep' : ''}"><div class="nm">${lines(c.teams[k])}${repBadge(c.rep?.[k])}</div><div class="s">${c.scores[k] ?? ''}</div></div>`;
+    const floor = c.teams ? `<div class="floor"><div class="floor-in">${half(0)}<div class="net"></div>${half(1)}</div></div>`
+      : `<div class="floor free"><div class="floor-in"><div class="half">OPEN</div><div class="net"></div><div class="half">OPEN</div></div></div>`;
+    return `<div class="ct" ${c.tab ? `data-act="jump" data-to="${c.tab}" data-id="${c.jump ?? ''}"` : ''}>
+      <div class="ct-h"><div><div class="ct-n">COURT ${i + 1}</div><div class="ct-l">${c.label ?? '—'}</div></div>
+      <span class="pill ${c.state}">${c.state === 'live' ? 'In use' : 'Open'}</span></div>
+      ${floor}${c.foot ? `<div class="ct-f">${c.foot}</div>` : ''}</div>`;
+  }).join('');
+}
+
+function viewStages() {
+  const { list, cur } = stages();
+  return list.map((s, i) => `${i ? `<span class="bar ${i <= cur ? 'done' : ''}"></span>` : ''}<span class="stg ${i < cur ? 'done' : i === cur ? 'cur' : ''}"><i></i>${s}</span>`).join('');
+}
+
+const scoreInput = (id, data, value, off) => `<input class="sc" id="${id}" ${data} type="text" inputmode="numeric" maxlength="2" autocomplete="off" value="${value ?? ''}" ${off ? 'disabled' : ''}>`;
+
+function poolMatch(r, idx, ci, g) {
+  const warn = oddScore(g.a, g.b) ? 'warn' : '';
+  const side = (s, t, k) => `<div class="tr ${done(g) ? ((g.a > g.b) === !k ? 'w' : 'l') : ''} ${REPEAT[`${idx}-${ci}-${s}`] ? 'rep' : ''}" style="grid-template-columns:1fr 54px">
+    <div class="nm">${lines(t)}${repBadge(REPEAT[`${idx}-${ci}-${s}`])}</div>
+    <div class="cell ${warn}" title="${warn ? 'Not a normal 21 / win by 2 / cap 25 score' : ''}">${scoreInput(`s-${idx}-${ci}-${s}`, `data-k="score" data-r="${idx}" data-c="${ci}" data-s="${s}"`, g[s])}</div></div>`;
+  return `<div class="mlabel"><span>Court ${ci + 1}</span><span>${r.type === 'swiss' ? `Ranks ${ci * 4 + 1}–${ci * 4 + 4}` : 'Random draw'}</span></div>
+    <div class="mx">${side('a', g.ta, 0)}${side('b', g.tb, 1)}</div>`;
+}
+
+function viewRounds() {
+  const types = TYPES(), n = COURTS();
+  const cols = types.map((type, idx) => {
+    const r = S.rounds[idx], head = extra => `<div class="colh ${type}"><div><div class="t">Round ${idx + 1}</div><span class="tag ${type}">${type === 'random' ? 'Random pairs' : 'Swiss'}</span></div>${extra}</div>`;
+    if (r) {
+      const canReshuffle = type === 'random' && idx === S.rounds.length - 1 && r.courts.every(g => g.a == null && g.b == null) && !S.playoff;
+      return `<div class="col">${head(canReshuffle ? `<button class="b ghost" data-act="reshuffle" title="Reshuffle this round">↻ Reshuffle</button>` : `<span class="k">${r.courts.filter(done).length}/${n} done</span>`)}
+        ${r.courts.map((g, ci) => poolMatch(r, idx, ci, g)).join('')}</div>`;
+    }
+    const prev = S.rounds[idx - 1];
+    const body = idx !== S.rounds.length ? 'Locked' : !prev || roundDone(prev) ? `<button class="b big" data-act="gen">Generate Round ${idx + 1}</button>`
+      : `Waiting on Round ${idx} scores<br><b>${prev.courts.filter(done).length}/${n}</b> courts done`;
+    return `<div class="col">${head('')}<div class="wait">${body}</div></div>`;
+  });
+  const back = S.playoff ? 'Unlocks the playoff teams and clears playoff scores.'
+    : S.rounds.length > 1 ? `Removes Round ${S.rounds.length} and its scores.` : '';
+  let html = (back ? `<div class="row" style="margin-top:0"><button class="b ghost" data-act="back">↩ Back a round</button><span class="mut">${back}</span></div>` : '')
+    + `<div class="rounds">${cols.join('<div class="arrow">›</div>')}</div>`;
+  if (S.rounds.length === types.length && S.rounds.every(roundDone) && !S.playoff)
+    html += `<div class="row"><button class="b big" data-act="lock">Lock playoff teams →</button><span class="mut">Top ${P() / 2} pairs form the upper bracket, bottom ${P() / 2} the lower. Pairs stay together from here on.</span></div>`;
+  if (S.playoff) html = `<div class="note">Playoff teams are locked. Changing a score here updates standings, not the playoff teams.</div>` + html;
+  return html;
+}
+
+function bracketMatch(m, court, locked) {
+  if (m.bye) {
+    const s = m.seeds.find(x => x !== 'bye');
+    return `<div class="mlabel"><span>${matchLabel(m)}</span><span>Bye</span></div><div class="mx"><div class="tr w" style="grid-template-columns:30px minmax(0,1fr) auto">
+      <div class="seed">${s + 1}</div><div class="nm">${lines(m.bk.teams[s])}</div><div class="byetag">BYE</div></div></div>`;
+  }
+  const { bo, games, known } = m, cols = `30px minmax(0,1fr) repeat(${bo},42px)${bo > 1 ? ' 38px' : ''}`;
+  const row = side => {
+    const seed = m.seeds[side], cls = m.win == null ? '' : m.win === side ? 'w' : 'l', s = side ? 'b' : 'a';
+    const cells = games.slice(0, bo).map((g, gi) => {
+      const off = !locked || !known || (gi > 0 && !done(games[gi - 1])) || (m.win != null && g.a == null && g.b == null);
+      return `<div class="cell ${oddScore(g.a, g.b) ? 'warn' : ''}">${scoreInput(scoreId(m, gi, s), `data-k="pscore" data-bk="${m.k}" data-pr="${m.r}" data-j="${m.j}" data-g="${gi}" data-s="${s}"`, g[s], off)}</div>`;
+    }).join('');
+    const short = { Semifinal: 'SF', Quarterfinal: 'QF', 'Round of 16': 'R16', 'Round of 32': 'R32' };
+    const tbd = m.r ? `Winner of ${short[roundName(m.r - 1, m.bk.rounds.length)]}${2 * m.j + side + 1}` : 'TBD';
+    return `<div class="tr ${cls}" style="grid-template-columns:${cols}"><div class="seed">${seed == null ? '' : seed + 1}</div>
+      <div class="nm">${seed == null ? `<div class="mut">${tbd}</div>` : lines(m.bk.teams[seed])}</div>${cells}${bo > 1 ? `<div class="sw">${known ? (side ? m.b : m.a) : ''}</div>` : ''}</div>`;
+  };
+  const gh = bo > 1 ? `<div class="gh" style="grid-template-columns:${cols}"><span></span><span></span>${games.slice(0, bo).map((_, i) => `<span>G${i + 1}</span>`).join('')}<span>Wins</span></div>` : '';
+  return `<div class="mlabel"><span>${matchLabel(m)}</span><span>Court ${court} · Bo${bo}</span></div><div class="mx">${gh}${row(0)}${row(1)}</div>`;
+}
+
+function viewPlayoffs() {
+  const locked = !!S.playoff, saved = S.playoff;
+  if (!locked) S.playoff = makePlayoff(); // preview from current standings, not saved
+  try { return playoffsHtml(locked); } finally { S.playoff = saved; }
+}
+function playoffsHtml(locked) {
+  const sel = name => `<span>${plural(name)}: best of <select id="bo-${name.replace(/ /g, '')}" data-k="bo" data-r="${name}">${[1, 3].map(n => `<option ${boFor(name) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></span>`;
+  let html = `<div class="ctl">${playoffNames().map(sel).join('')}${locked ? `<button class="b ghost" data-act="unlock">Unlock teams</button>` : ''}</div>`;
+  if (!locked) html += `<div class="note">Projected from current standings. Teams lock after Round ${TYPES().length} from the Pool &amp; Swiss tab.</div>`;
+  const plan = courtPlan();
+  for (const [k, cls] of [['upper', 'up'], ['lower', 'low']]) {
+    const bk = S.playoff[k], st = bracketState(bk), nr = st.rounds.length, rows = st.rounds[0].length;
+    // each round as wide as its game boxes need, leaving the names about 150px
+    const cols = st.rounds.map(rd => { const bo = rd[0].bo; return `${180 + bo * 42 + (bo > 1 ? 38 : 0)}px`; }).join(' 36px ') + ' 36px 190px';
+    let cells = '';
+    st.rounds.forEach((round, r) => round.forEach((m, j) => {
+      const span = 2 ** r, rowPos = `grid-row:${j * span + 1} / span ${span}`;
+      cells += `<div style="grid-column:${2 * r + 1};${rowPos}">${bracketMatch({ ...m, k, bk }, plan[`${k}-${r}-${j}`], locked)}</div>`;
+      if (r) cells += `<div class="conn" style="grid-column:${2 * r};${rowPos}"></div>`;
+    }));
+    cells += `<div class="conn2" style="grid-column:${2 * nr};grid-row:1 / span ${rows}"></div>
+      <div class="champ ${st.champ == null ? 'tbd' : ''}" style="grid-column:${2 * nr + 1};grid-row:1 / span ${rows}"><div class="t">🏆</div><div class="k">${BK[k]} champion</div>
+        <div class="nm">${st.champ == null ? '<span class="mut">TBD</span>' : lines(bk.teams[st.champ])}</div></div>`;
+    html += `<div class="bk-title ${cls}">${BK[k]} bracket${locked ? '' : ' · projected'}</div>
+      <div class="bk-wrap"><div class="bracket ${cls}" style="grid-template-columns:${cols};grid-template-rows:repeat(${rows},auto)">${cells}</div></div>`;
+  }
+  return html;
+}
+
+function viewStandings() {
+  const r = ranked(), complete = S.rounds.filter(roundDone).length, half = P() / 2;
+  let html = `<h2>Standings · <b>${complete}</b> of ${TYPES().length} rounds complete</h2>
+    <table><tr><th>#</th><th>Pair</th><th>Bracket${S.playoff ? '' : ' (projected)'}</th><th class="n">W</th><th class="n">L</th><th class="n">PD</th><th class="n">PF</th></tr>`;
+  const upper = S.playoff && new Set(S.playoff.upper.teams.flat()); // once locked, show the real bracket
+  r.forEach((s, k) => {
+    const pd = s.pf - s.pa, up = upper ? upper.has(s.i) : k < half;
+    html += `<tr class="${k === half ? 'cut' : ''}"><td class="rk">${k + 1}</td><td>${esc(pairName(s.i))}</td><td><span class="chipb ${up ? 'up' : 'low'}">${up ? 'Upper' : 'Lower'}</span></td>
+      <td class="n">${s.w}</td><td class="n">${s.l}</td><td class="n">${pd > 0 ? '+' : ''}${pd}</td><td class="n">${s.pf}</td></tr>`;
+  });
+  html += `</table><p class="mut">Ranked by wins, then point differential, then points for. The gold line is the upper / lower cut.</p><h2>Record board</h2><div class="board">`;
+  S.rounds.forEach((rd, idx) => {
+    if (!roundDone(rd)) return;
+    const groups = {};
+    ranked(S.rounds.slice(0, idx + 1)).forEach(s => (groups[`${s.w}-${s.l}`] ||= []).push(s.i));
+    html += `<div class="bcol"><div class="colh ${rd.type}"><div class="t">After R${idx + 1}</div></div>` +
+      Object.entries(groups).map(([rec, ps]) => `<div class="bucket"><h4>${rec}</h4>${ps.map(p => `<div class="chip">${esc(pairName(p))}</div>`).join('')}</div>`).join('') + '</div>';
+  });
+  return html + '</div>';
+}
+
+function viewSetup() {
+  const c = S.config, started = S.rounds.length > 0, k = c.pairs / 4;
+  const pick = (name, values, label) => `<label class="cfg"><span>${label}</span><select id="cfg-${name}" data-k="cfg" data-f="${name}" ${started ? 'disabled' : ''}>
+      ${values.map(v => `<option ${c[name] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
+  const range = ([lo, hi], step = 1) => [...Array((hi - lo) / step + 1).keys()].map(i => lo + i * step);
+  const names = playoffNames().map(plural).join(' → ');
+  return `<h2>Format</h2><div class="cfg-row">
+      ${pick('pairs', range(LIMITS.pairs, 4), 'Pairs')}${pick('random', range(LIMITS.random), 'Random rounds')}${pick('swiss', range(LIMITS.swiss), 'Swiss rounds')}</div>
+    <p class="mut">${c.pairs * 2} players on ${k} court${k > 1 ? 's' : ''}, teams of 2 pairs. ${c.random + c.swiss} rounds, then an upper and a lower bracket of ${k} teams each (${names}${bracketSize(k) > k ? ', top seeds get byes' : ''}).
+      ${started ? '<br>The format is locked once Round 1 starts. Reset to change it.' : ''}</p>
+    <h2>Pairs</h2><div class="pairs">${S.pairs.map((p, i) => `<label><b>${i + 1}</b>
+      <input id="n-${i}-0" data-k="name" data-i="${i}" data-j="0" placeholder="${defaultName(i, 0)}" value="${esc(p[0])}">
+      <input id="n-${i}-1" data-k="name" data-i="${i}" data-j="1" placeholder="${defaultName(i, 1)}" value="${esc(p[1])}"></label>`).join('')}</div>
+    <p class="mut">Leave a box empty to use the grey name. Names can be changed any time.</p>
+    <div class="row"><button class="b big" data-act="go">${started ? 'Go to rounds' : 'Start: generate Round 1'}</button></div>
+    <h2>Data</h2><div class="row">
+      <button class="b ghost" data-act="export">Export JSON</button>
+      <label class="b ghost" style="display:inline-block;cursor:pointer">Import JSON<input type="file" accept=".json" data-k="import" hidden></label>
+      <button class="b danger" data-act="reset">Reset everything</button></div>
+    <p class="mut">Everything is saved in this browser only. Nobody else sees or changes it. Export a backup before the event.</p>`;
+}
+
+function render(focus = document.activeElement?.id) {
+  const act = document.activeElement, typing = act?.tagName === 'INPUT' && act.id === focus ? act.value : null; // keystrokes not yet saved
+  LIVE = stats(); REPEAT = repeatMap();
+  document.getElementById('nav').innerHTML = Object.entries(TABS).map(([k, v]) => `<button data-tab="${k}" class="${S.tab === k ? 'on' : ''}">${v}</button>`).join('');
+  document.getElementById('stages').innerHTML = viewStages();
+  document.getElementById('app').innerHTML = { setup: viewSetup, rounds: viewRounds, standings: viewStandings, playoffs: viewPlayoffs }[S.tab]();
+  document.getElementById('courts').innerHTML = viewCourts();
+  const el = focus && document.getElementById(focus);
+  if (el) {
+    if (typing != null && el.value !== typing) el.value = typing;
+    el.focus();
+    if (typing != null) el.setSelectionRange(typing.length, typing.length); // keep typing at the end, not the start
+    if (el.dataset.k) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
+// A score's change event fires on mousedown (blur). Re-rendering then would replace the button under the
+// pointer and swallow the click, so wait for the pointer to come back up.
+let pressing = false, pending = false;
+const flush = () => { pressing = false; if (pending) { pending = false; setTimeout(render); } };
+document.addEventListener('pointerdown', () => { pressing = true; }, true);
+document.addEventListener('pointerup', flush, true);
+document.addEventListener('pointercancel', flush, true);
+const commit = () => { save(); if (pressing) pending = true; else setTimeout(render); }; // defer so Tab focus lands first
+
+// ---------- events ----------
+const num = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(99, Math.max(0, n)) : null; };
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-tab],[data-act]'); if (!t) return;
+  if (t.dataset.tab) { S.tab = t.dataset.tab; return commit(); }
+  const act = t.dataset.act;
+  if (act === 'jump') { S.tab = t.dataset.to; save(); return render(t.dataset.id); }
+  if (act === 'go') { if (!S.rounds.length) genRound(); S.tab = 'rounds'; }
+  if (act === 'gen') genRound();
+  if (act === 'reshuffle') { S.rounds.pop(); genRound(); }
+  if (act === 'back') {
+    const last = S.rounds.length > 1 && S.rounds[S.rounds.length - 1]; // Round 1 is only undone by Reset
+    if (S.playoff) { if (confirm(`Go back to Round ${S.rounds.length}? This unlocks the playoff teams and clears all playoff scores.`)) S.playoff = null; }
+    else if (last && (last.courts.every(g => g.a == null && g.b == null) || confirm(`Go back a round? Round ${S.rounds.length} and its scores will be deleted.`))) S.rounds.pop();
+  }
+  if (act === 'lock') { lockPlayoffs(); S.tab = 'playoffs'; }
+  if (act === 'unlock' && confirm('Unlock playoff teams and clear all playoff scores?')) S.playoff = null;
+  if (act === 'reset' && confirm('Reset everything? This deletes all rounds, scores, playoff results and names, and sets the format back to 16 pairs, 2 random and 3 Swiss rounds.')
+    && confirm('Are you really sure? There is no undo. Export a backup first if you might need this data.')
+    && prompt('Last check: type RESET to erase the whole tournament.')?.trim().toUpperCase() === 'RESET') S = fresh();
+  if (act === 'export') {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }));
+    a.download = `madhatter-${new Date().toISOString().slice(0, 16).replace(':', '')}.json`; a.click();
+  }
+  commit();
+});
+
+// Who plays in every playoff match, to spot a result change that would leave old scores on new teams.
+const matchSeeds = () => S.playoff ? ['upper', 'lower'].flatMap(k => bracketState(S.playoff[k]).rounds.flat().map(m => ({ k, r: m.r, j: m.j, name: m.name, seeds: m.seeds.join() }))) : [];
+const hasScores = m => S.playoff[m.k].rounds[m.r][m.j].some(g => g.a != null || g.b != null);
+document.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (!d.k) return;
+  if (d.k === 'import') {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    return f.text().then(txt => {
+      const x = parseState(txt);
+      if (!x) return alert('That file is not a Mad Hatter export.');
+      if (confirm('Replace the current tournament with this file? Everything entered now will be lost.')) { S = x; commit(); }
+    });
+  }
+  if (d.k === 'cfg') {
+    const next = { ...S.config, [d.f]: +e.target.value };
+    if (S.rounds.length) return render();
+    if (!validConfig(next)) { alert('There has to be at least one round.'); return render(); }
+    S.config = next;
+    S.pairs = Array.from({ length: next.pairs }, (_, i) => S.pairs[i] ?? ['', '']); // keep names already typed
+    return commit();
+  }
+  const before = JSON.stringify(S), was = matchSeeds();
+  if (d.k === 'name') S.pairs[d.i][d.j] = e.target.value;
+  if (d.k === 'score') S.rounds[d.r].courts[d.c][d.s] = num(e.target.value);
+  if (d.k === 'bo') S.bestOf[d.r] = +e.target.value;
+  if (d.k === 'pscore') {
+    const bk = S.playoff[d.bk], r = +d.pr, g = bk.rounds[r][+d.j];
+    g[+d.g][d.s] = num(e.target.value);
+    const s = series(g, boFor(roundName(r, bk.rounds.length)));
+    if (s.win != null) g.slice(s.last + 1).forEach(x => { x.a = x.b = null; }); // games after the decider were never played
+  }
+  // A changed result (or best-of) can swap a team into a later match that already has scores. Clear those, after asking once.
+  let asked = false;
+  for (;;) {
+    const now = matchSeeds(), stale = now.filter((m, i) => m.seeds !== was[i]?.seeds && hasScores(m));
+    if (!stale.length) break;
+    if (!asked && !confirm(`This changes who plays in a later match (${stale.map(m => `${BK[m.k]} ${m.name}`).join(', ')}), so its scores will be cleared. Continue?`)) {
+      S = JSON.parse(before); return render(null); // null: show the restored value, not the typed one
+    }
+    asked = true;
+    stale.forEach(m => { S.playoff[m.k].rounds[m.r][m.j] = emptyGames(); });
+  }
+  commit();
+});
+render();
+</script>
+</body>
+</html>
