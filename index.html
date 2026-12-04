@@ -149,6 +149,20 @@ tr.cut td{border-top:2px solid var(--gold)}
 .cfg-row{display:flex;gap:12px;flex-wrap:wrap}
 .cfg{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:11px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:1px}
 .cfg select{font-size:15px;font-weight:700;min-width:90px}
+.when{font-size:11px;color:var(--mut);margin-top:4px;font-weight:600}
+.when.real{color:var(--win)}
+.when-i{color:var(--gold);font-weight:700}
+.oncourt{color:var(--win)}
+.inline{color:#f0a43a}
+.eta{margin:-4px 0 4px;font-size:12px}.eta b{color:var(--gold)}
+.waitcard{padding:8px 10px;border-style:dashed;border-color:#f0a43a88}
+.wteams{display:flex;align-items:center;gap:8px;font-size:12px}.wteams>div{flex:1;min-width:0}.wteams .vs{color:var(--dim);font-size:10px;font-weight:800}
+.breaks{min-width:260px}.brow{display:flex;align-items:center;gap:6px;text-transform:none;letter-spacing:0;font-size:13px;color:var(--txt);font-weight:500}
+.brow input{width:64px}.b.x{padding:4px 9px}
+.cfg input{font-size:15px;font-weight:700}
+table.sched{max-width:760px;margin-top:12px}
+table.sched tr.real td{color:var(--win)}
+table.sched tr.brk td{color:var(--gold);font-size:12px;background:rgba(255,200,61,.06)}
 .byetag{align-self:center;padding:0 10px;font-size:10px;font-weight:800;letter-spacing:1px;color:var(--mut)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0}
 </style>
@@ -159,12 +173,14 @@ tr.cut td{border-top:2px solid var(--gold)}
 <script>
 const KEY = 'madhatter-volleyball-v1';
 const TABS = { setup: 'Setup', rounds: 'Pool & Swiss', standings: 'Standings', playoffs: 'Playoffs' };
-const LIMITS = { pairs: [8, 40], random: [0, 8], swiss: [0, 8] };
-const DEFAULT_CONFIG = { pairs: 16, random: 2, swiss: 3 };
+const LIMITS = { pairs: [8, 40], random: [0, 8], swiss: [0, 8], gameMin: [5, 90], breakMin: [1, 240] };
+const DEFAULT_CONFIG = { pairs: 16, random: 2, swiss: 3, courts: 4 };
+const DEFAULT_SCHEDULE = { start: '18:00', gameMin: 20, breaks: [] };
 
-const fresh = (config = DEFAULT_CONFIG) => ({ tab: 'setup', config: { ...config }, pairs: blankPairs(config.pairs), rounds: [], bestOf: {}, playoff: null });
+const fresh = (config = DEFAULT_CONFIG) => ({ tab: 'setup', config: { courts: config.pairs / 4, ...config }, schedule: { ...DEFAULT_SCHEDULE, breaks: [] }, pairs: blankPairs(config.pairs), rounds: [], bestOf: {}, playoff: null });
 const blankPairs = n => Array.from({ length: n }, () => ['', '']);
-const P = () => S.config.pairs, COURTS = () => S.config.pairs / 4;
+// GAMES: games in every round (all pairs play). COURTS: courts you have; with fewer, games wait for the next free court.
+const P = () => S.config.pairs, GAMES = () => S.config.pairs / 4, COURTS = () => S.config.courts;
 const typesOf = c => [...Array(c.random).fill('random'), ...Array(c.swiss).fill('swiss')];
 const TYPES = () => typesOf(S.config);
 
@@ -173,6 +189,7 @@ const ROUND_NAMES = ['Final', 'Semifinal', 'Quarterfinal', 'Round of 16', 'Round
 const bracketSize = k => 2 ** Math.ceil(Math.log2(k));
 const roundCount = k => Math.log2(bracketSize(k));
 const roundName = (r, nr) => ROUND_NAMES[nr - 1 - r];
+const plural = name => name.startsWith('Round of') ? name : name + 's';
 const boFor = name => S.bestOf[name] ?? (name === 'Final' ? 3 : 1);
 // Standard seeding (1 v 8, 4 v 5, 2 v 7, 3 v 6 ...); slots past the team count are byes for the top seeds.
 function seedOrder(size) { let o = [0]; while (o.length < size) { const n = o.length * 2; o = o.flatMap(s => [s, n - 1 - s]); } return o; }
@@ -181,9 +198,15 @@ function seedOrder(size) { let o = [0]; while (o.length < size) { const n = o.le
 const isScore = v => v === null || (Number.isInteger(v) && v >= 0 && v <= 99);
 const isGames = gs => Array.isArray(gs) && gs.length === 3 && gs.every(g => g && isScore(g.a) && isScore(g.b));
 const inRange = (v, [lo, hi]) => Number.isInteger(v) && v >= lo && v <= hi;
-const validConfig = c => !!c && inRange(c.pairs, LIMITS.pairs) && c.pairs % 4 === 0 && inRange(c.random, LIMITS.random) && inRange(c.swiss, LIMITS.swiss) && c.random + c.swiss > 0;
+const validConfig = c => !!c && inRange(c.pairs, LIMITS.pairs) && c.pairs % 4 === 0 && inRange(c.random, LIMITS.random) && inRange(c.swiss, LIMITS.swiss)
+  && c.random + c.swiss > 0 && inRange(c.courts, [1, c.pairs / 4]);
+const validSchedule = sc => !!sc && /^([01]\d|2[0-3]):[0-5]\d$/.test(sc.start) && inRange(sc.gameMin, LIMITS.gameMin)
+  && Array.isArray(sc.breaks) && sc.breaks.every(b => b && Number.isInteger(b.after) && b.after >= 0 && inRange(b.min, LIMITS.breakMin));
+const isWhen = v => v == null || (typeof v === 'number' && Number.isFinite(v)); // finish timestamp
 function migrate(x) { // files saved before the format became configurable
-  if (!x.config) x.config = { ...DEFAULT_CONFIG };
+  if (!x.config) x.config = { pairs: 16, random: 2, swiss: 3 };
+  if (x.config.courts == null) x.config.courts = x.config.pairs / 4;
+  if (!x.schedule) x.schedule = { ...DEFAULT_SCHEDULE, breaks: [] };
   if (x.bestOf && 'semi' in x.bestOf) x.bestOf = { Semifinal: x.bestOf.semi, Final: x.bestOf.final };
   if (x.playoff) for (const k of ['upper', 'lower']) { const b = x.playoff[k]; if (b?.semis) x.playoff[k] = { teams: b.teams, rounds: [b.semis, [b.final]] }; }
   return x;
@@ -195,7 +218,8 @@ function valid(x) {
     const n = c.pairs, types = typesOf(c), isTeam = t => Array.isArray(t) && t.length === 2 && t.every(v => Number.isInteger(v) && v >= 0 && v < n);
     if (!Array.isArray(x.pairs) || x.pairs.length !== n || !x.pairs.every(p => Array.isArray(p) && p.length === 2 && p.every(s => typeof s === 'string'))) return false;
     if (!Array.isArray(x.rounds) || x.rounds.length > types.length || !x.rounds.every((r, i) => r.type === types[i] && Array.isArray(r.courts) && r.courts.length === n / 4
-      && r.courts.every(g => isTeam(g.ta) && isTeam(g.tb) && isScore(g.a) && isScore(g.b)))) return false;
+      && isWhen(r.doneAt) && r.courts.every(g => isTeam(g.ta) && isTeam(g.tb) && isScore(g.a) && isScore(g.b) && (g.court == null || inRange(g.court, [1, c.courts]))))) return false;
+    if (!validSchedule(x.schedule)) return false;
     if (!x.bestOf || typeof x.bestOf !== 'object' || !Object.values(x.bestOf).every(v => v === 1 || v === 3)) return false;
     const k = n / 4, size = bracketSize(k);
     if (x.playoff !== null && !['upper', 'lower'].every(b => {
@@ -203,6 +227,7 @@ function valid(x) {
       return bk.teams.length === k && bk.teams.every(isTeam) && bk.rounds.length === roundCount(k)
         && bk.rounds.every((rd, r) => rd.length === size >> (r + 1) && rd.every(isGames));
     })) return false;
+    if (x.playoff && (!Object.values(x.playoff.courts ?? {}).every(v => inRange(v, [1, c.courts])) || !Object.values(x.playoff.doneAt ?? {}).every(isWhen))) return false;
     if (!TABS[x.tab]) x.tab = 'setup';
     return true;
   } catch { return false; }
@@ -268,7 +293,7 @@ function bestSplit(h, q) {
   }
   return best;
 }
-const courtStarts = () => [...Array(COURTS()).keys()].map(c => c * 4);
+const gameStarts = () => [...Array(GAMES()).keys()].map(c => c * 4);
 
 function genRandom() {
   const h = history(), n = P();
@@ -276,7 +301,7 @@ function genRandom() {
   for (let t = 0; t < 4000 && (!best || best.c > 0); t++) {
     const o = [...Array(n).keys()];
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
-    const courts = courtStarts().map(s => ({ ta: [o[s], o[s + 1]], tb: [o[s + 2], o[s + 3]], a: null, b: null }));
+    const courts = gameStarts().map(s => ({ ta: [o[s], o[s + 1]], tb: [o[s + 2], o[s + 3]], a: null, b: null }));
     const c = courts.reduce((sum, g) => sum + cost(h, ...g.ta, ...g.tb), 0);
     if (!best || c < best.c) best = { c, courts };
   }
@@ -289,7 +314,7 @@ function genRandom() {
 function genSwiss() {
   const h = history(), base = ranked().map(s => s.i), n = P();
   const evalOrder = (o, moved) => {
-    const courts = courtStarts().map(s => bestSplit(h, o.slice(s, s + 4)));
+    const courts = gameStarts().map(s => bestSplit(h, o.slice(s, s + 4)));
     return { courts, moved, rep: courts.reduce((sum, c) => sum + Math.floor(c.c / 100), 0) };
   };
   const swaps = [];
@@ -348,15 +373,60 @@ function bracketState(bk) {
   }
   return { rounds, champ: rounds[nr - 1][0].winner };
 }
-// Each first-round match gets the next court; a later match plays on the court of its first feeder that was played there.
-function courtPlan() {
-  const plan = {}, courts = COURTS(); let next = 0;
-  for (const k of ['upper', 'lower']) bracketState(S.playoff[k]).rounds.forEach((round, r) => round.forEach((m, j) => {
-    if (m.bye) return;
-    const feeder = r ? [plan[`${k}-${r - 1}-${2 * j}`], plan[`${k}-${r - 1}-${2 * j + 1}`]].find(Boolean) : null;
-    plan[`${k}-${r}-${j}`] = feeder ?? (next++ % courts) + 1;
-  }));
-  return plan;
+// ---------- courts: a line of games waiting for the next free court ----------
+// Each item: { live, get(), set(c) }, in the order they should get a court. Finished games keep their court
+// (so you can see where they were played). A live game whose court is already taken goes back in line.
+function assignQueue(items) {
+  const used = new Set(), free = () => [...Array(COURTS()).keys()].map(i => i + 1).find(c => !used.has(c));
+  for (const it of items) if (it.live && it.get() != null) { if (used.has(it.get())) it.set(null); else used.add(it.get()); }
+  for (const it of items) if (it.live && it.get() == null) { const c = free(); if (!c) break; it.set(c); used.add(c); }
+}
+const mkey = (k, r, j) => `${k}-${r}-${j}`;
+// Playable playoff matches in the order they should get courts: earlier rounds first, upper before lower.
+function playoffQueue(po = S.playoff) {
+  const st = { upper: bracketState(po.upper), lower: bracketState(po.lower) }, nr = st.upper.rounds.length, list = [];
+  for (let r = 0; r < nr; r++) for (const k of ['upper', 'lower']) for (const m of st[k].rounds[r]) if (!m.bye) list.push({ ...m, k, bk: po[k], court: po.courts?.[mkey(k, r, m.j)] ?? null });
+  return list;
+}
+function assignCourts() {
+  if (S.playoff) {
+    const map = S.playoff.courts ||= {};
+    assignQueue(playoffQueue().map(m => ({ live: m.known && m.win == null, get: () => map[mkey(m.k, m.r, m.j)] ?? null, set: c => { if (c == null) delete map[mkey(m.k, m.r, m.j)]; else map[mkey(m.k, m.r, m.j)] = c; } })));
+  } else {
+    const r = S.rounds[S.rounds.length - 1];
+    if (r) assignQueue(r.courts.map(g => ({ live: !done(g), get: () => g.court ?? null, set: c => { g.court = c; } })));
+  }
+}
+// Remember when each round finishes, so the predicted times after it follow what really happened.
+function stampFinishes() {
+  for (const r of S.rounds) { if (roundDone(r)) r.doneAt ??= Date.now(); else delete r.doneAt; }
+  if (!S.playoff) return;
+  const q = playoffQueue(), d = S.playoff.doneAt ||= {};
+  for (let r = 0; r < S.playoff.upper.rounds.length; r++) {
+    if (q.filter(m => m.r === r).every(m => m.win != null)) d[r] ??= Date.now(); else delete d[r];
+  }
+}
+
+// ---------- predicted times ----------
+const hm = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const minuteOfDay = ts => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); };
+const clock = min => { const m = Math.round(min) % 1440, h = Math.floor(m / 60), h12 = h % 12 || 12; return `${h12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+// One entry per stage (each pool round, then each playoff round): start, end, and how many waves of games it takes.
+function stageTimes() {
+  const sc = S.schedule, gm = sc.gameMin, C = COURTS(), k = P() / 4, size = bracketSize(k), nr = roundCount(k), ord = seedOrder(size);
+  const firstReal = [...Array(size / 2).keys()].filter(j => ord[2 * j] < k && ord[2 * j + 1] < k).length; // byes need no court
+  const stages = [
+    ...TYPES().map((t, i) => ({ name: `Round ${i + 1}`, games: GAMES(), len: gm, doneAt: S.rounds[i]?.doneAt })),
+    ...[...Array(nr).keys()].map(r => { const name = roundName(r, nr), bo = boFor(name);
+      return { name: plural(name), games: 2 * (r ? size >> (r + 1) : firstReal), len: bo * gm, bo, doneAt: S.playoff?.doneAt?.[r] }; }),
+  ];
+  let t = hm(sc.start);
+  return stages.map((st, i) => {
+    const waves = Math.ceil(st.games / C), start = t, end = st.doneAt != null ? Math.max(minuteOfDay(st.doneAt), start) : start + waves * st.len;
+    const brk = sc.breaks.filter(b => b.after === i).reduce((sum, b) => sum + b.min, 0);
+    t = end + brk;
+    return { ...st, i, waves, start, end, brk, actual: st.doneAt != null };
+  });
 }
 
 // ---------- rendering ----------
@@ -375,7 +445,6 @@ const repBadge = r => r ? `<div class="rp" title="These two pairs were already t
 const withRec = p => `${esc(pairName(p))}<span class="rec">${LIVE[p].w}-${LIVE[p].l}</span>`;
 const lines = t => t.map(p => `<div>${withRec(p)}</div>`).join('');
 const BK = { upper: 'Upper', lower: 'Lower' };
-const plural = name => name.startsWith('Round of') ? name : name + 's';
 const matchLabel = m => m.name === 'Final' ? 'Final' : `${m.name} ${m.j + 1}`;
 const playoffNames = () => { const nr = roundCount(P() / 4); return [...Array(nr).keys()].map(r => roundName(r, nr)); };
 
@@ -392,47 +461,55 @@ function stages() {
   return { list, cur };
 }
 
-function playoffMatches() {
-  const plan = courtPlan();
-  return ['upper', 'lower'].flatMap(k => bracketState(S.playoff[k]).rounds.flat()
-    .filter(m => !m.bye).map(m => ({ ...m, k, bk: S.playoff[k], court: plan[`${k}-${m.r}-${m.j}`] })));
-}
 const firstOpenGame = m => m.games.slice(0, m.bo).findIndex(g => !done(g));
 const scoreId = (m, gi, s) => `p-${m.k}-${m.r}-${m.j}-${gi}-${s}`;
+const poolCard = (idx, ci, g) => ({
+  label: `Round ${idx + 1} · Game ${ci + 1}`, teams: [g.ta, g.tb], rep: ['a', 'b'].map(s => REPEAT[`${idx}-${ci}-${s}`]), scores: [g.a, g.b],
+  win: done(g) ? (g.a > g.b ? 0 : 1) : null, tab: 'rounds', jump: `s-${idx}-${ci}-${g.a == null ? 'a' : 'b'}`,
+});
+const matchCard = m => {
+  const gi = firstOpenGame(m), g0 = m.games[0];
+  return { label: `${BK[m.k]} ${matchLabel(m)} · Bo${m.bo}`, teams: m.seeds.map(s => m.bk.teams[s]), scores: m.bo === 1 ? [g0.a, g0.b] : [m.a, m.b], win: m.win,
+    tab: 'playoffs', jump: m.win == null && gi >= 0 ? scoreId(m, gi, m.games[gi].a == null ? 'a' : 'b') : null, gi };
+};
 
+// What each court shows: the game holding it, else the last game finished there. Plus the line waiting for a court.
 function courtStatus() {
-  const n = COURTS();
+  const n = COURTS(), courts = [...Array(n).keys()].map(c => c + 1);
   if (!S.playoff) {
     const idx = S.rounds.length - 1, r = S.rounds[idx], types = TYPES();
     if (!r || roundDone(r)) {
       const next = !r ? 'Generate Round 1 to start' : idx < types.length - 1 ? `Next up: Round ${idx + 2}` : 'Next up: lock playoff teams';
-      return [...Array(n)].map(() => ({ state: 'open', foot: next }));
+      return { courts: courts.map(() => ({ state: 'open', foot: next })), waiting: [] };
     }
-    return r.courts.map((g, ci) => ({
-      label: `Round ${idx + 1} · ${types[idx] === 'random' ? 'Random' : 'Swiss'}`,
-      teams: [g.ta, g.tb], rep: ['a', 'b'].map(s => REPEAT[`${idx}-${ci}-${s}`]), scores: [g.a, g.b], win: done(g) ? (g.a > g.b ? 0 : 1) : null,
-      state: done(g) ? 'open' : 'live', foot: done(g) ? 'Finished · waiting on the other courts' : '',
-      tab: 'rounds', jump: `s-${idx}-${ci}-${g.a == null ? 'a' : 'b'}`,
-    }));
-  }
-  const all = playoffMatches();
-  return [...Array(n).keys()].map(c => {
-    const here = all.filter(m => m.court === c + 1), cur = here.filter(m => m.known).pop();
-    if (!cur) return { state: 'open', foot: here.length ? 'Waiting for earlier matches' : 'Free for open play' };
-    const later = here.find(m => m.r > cur.r), gi = firstOpenGame(cur), g0 = cur.games[0];
+    const games = r.courts.map((g, ci) => ({ g, ci }));
+    const waiting = games.filter(x => !done(x.g) && x.g.court == null).map(x => poolCard(idx, x.ci, x.g));
     return {
-      label: `${BK[cur.k]} ${matchLabel(cur)} · Bo${cur.bo}`, teams: cur.seeds.map(s => cur.bk.teams[s]),
-      scores: cur.bo === 1 ? [g0.a, g0.b] : [cur.a, cur.b], win: cur.win, state: cur.win == null ? 'live' : 'open',
-      foot: cur.win == null ? (cur.bo === 1 ? '' : `Game ${gi + 1} · series score shown`)
-        : later ? `${BK[later.k]} ${matchLabel(later)} plays here next` : cur.name === 'Final' ? '🏆 Champion decided · free for open play' : 'Free for open play',
-      tab: 'playoffs', jump: cur.win == null && gi >= 0 ? scoreId(cur, gi, cur.games[gi].a == null ? 'a' : 'b') : null,
+      waiting, courts: courts.map(c => {
+        const live = games.find(x => !done(x.g) && x.g.court === c);
+        if (live) return { ...poolCard(idx, live.ci, live.g), state: 'live' };
+        const last = games.filter(x => done(x.g) && x.g.court === c).pop();
+        return last ? { ...poolCard(idx, last.ci, last.g), state: 'open', foot: 'Finished · waiting on the other courts' } : { state: 'open', foot: 'Free' };
+      }),
     };
-  });
+  }
+  const q = playoffQueue(), waiting = q.filter(m => m.known && m.win == null && m.court == null).map(matchCard);
+  return {
+    waiting, courts: courts.map(c => {
+      const live = q.find(m => m.known && m.win == null && m.court === c);
+      if (live) { const card = matchCard(live); return { ...card, state: 'live', foot: live.bo === 1 ? '' : `Game ${card.gi + 1} · series score shown` }; }
+      const last = q.filter(m => m.win != null && m.court === c).pop();
+      if (!last) return { state: 'open', foot: 'Free for open play' };
+      return { ...matchCard(last), state: 'open', foot: last.name === 'Final' ? '🏆 Champion decided · free for open play' : 'Free · next match comes here when it is ready' };
+    }),
+  };
 }
 
 function viewCourts() {
-  const cs = courtStatus(), used = cs.filter(c => c.state === 'live').length;
-  return `<div class="courts-h"><h2>Courts</h2><span class="mut">${used}/${cs.length} in use</span></div>` + cs.map((c, i) => {
+  const { courts: cs, waiting } = courtStatus(), used = cs.filter(c => c.state === 'live').length;
+  const times = stageTimes(), last = times[times.length - 1];
+  let html = `<div class="courts-h"><h2>Courts</h2><span class="mut">${used}/${cs.length} in use</span></div>
+    <div class="ct-f eta">Predicted finish <b>${clock(last.end)}</b></div>` + cs.map((c, i) => {
     const half = k => `<div class="half ${c.win == null ? '' : c.win === k ? 'w' : 'l'} ${c.rep?.[k] ? 'rep' : ''}"><div class="nm">${lines(c.teams[k])}${repBadge(c.rep?.[k])}</div><div class="s">${c.scores[k] ?? ''}</div></div>`;
     const floor = c.teams ? `<div class="floor"><div class="floor-in">${half(0)}<div class="net"></div>${half(1)}</div></div>`
       : `<div class="floor free"><div class="floor-in"><div class="half">OPEN</div><div class="net"></div><div class="half">OPEN</div></div></div>`;
@@ -441,6 +518,10 @@ function viewCourts() {
       <span class="pill ${c.state}">${c.state === 'live' ? 'In use' : 'Open'}</span></div>
       ${floor}${c.foot ? `<div class="ct-f">${c.foot}</div>` : ''}</div>`;
   }).join('');
+  if (waiting.length) html += `<div class="courts-h"><h2>Waiting for a court</h2><span class="mut">${waiting.length}</span></div>` + waiting.map((w, n) => `
+    <div class="ct waitcard" data-act="jump" data-to="${w.tab}" data-id="${w.jump ?? ''}"><div class="ct-h"><div class="ct-l">${n ? `#${n + 1} in line` : '<b>Next</b>'} · ${w.label}</div></div>
+      <div class="wteams"><div>${lines(w.teams[0])}</div><span class="vs">vs</span><div>${lines(w.teams[1])}</div></div></div>`).join('');
+  return html;
 }
 
 function viewStages() {
@@ -450,19 +531,28 @@ function viewStages() {
 
 const scoreInput = (id, data, value, off) => `<input class="sc" id="${id}" ${data} type="text" inputmode="numeric" maxlength="2" autocomplete="off" value="${value ?? ''}" ${off ? 'disabled' : ''}>`;
 
+// Where a game is: on a court, waiting in line (and where), or already played.
+function courtTag(r, g) {
+  if (g.court != null) return done(g) ? `Played on ${g.court}` : `<b class="oncourt">Court ${g.court}</b>`;
+  if (done(g)) return 'Played';
+  const line = r.courts.filter(x => !done(x) && x.court == null).indexOf(g);
+  return `<b class="inline">Waiting · ${line ? `#${line + 1} in line` : 'next'}</b>`;
+}
 function poolMatch(r, idx, ci, g) {
   const warn = oddScore(g.a, g.b) ? 'warn' : '';
   const side = (s, t, k) => `<div class="tr ${done(g) ? ((g.a > g.b) === !k ? 'w' : 'l') : ''} ${REPEAT[`${idx}-${ci}-${s}`] ? 'rep' : ''}" style="grid-template-columns:1fr 54px">
     <div class="nm">${lines(t)}${repBadge(REPEAT[`${idx}-${ci}-${s}`])}</div>
     <div class="cell ${warn}" title="${warn ? 'Not a normal 21 / win by 2 / cap 25 score' : ''}">${scoreInput(`s-${idx}-${ci}-${s}`, `data-k="score" data-r="${idx}" data-c="${ci}" data-s="${s}"`, g[s])}</div></div>`;
-  return `<div class="mlabel"><span>Court ${ci + 1}</span><span>${r.type === 'swiss' ? `Ranks ${ci * 4 + 1}–${ci * 4 + 4}` : 'Random draw'}</span></div>
+  const live = idx === S.rounds.length - 1 && !S.playoff;
+  return `<div class="mlabel"><span>${live ? courtTag(r, g) : `Game ${ci + 1}`}</span><span>${[live ? `Game ${ci + 1}` : '', r.type === 'swiss' ? `Ranks ${ci * 4 + 1}–${ci * 4 + 4}` : ''].filter(Boolean).join(' · ')}</span></div>
     <div class="mx">${side('a', g.ta, 0)}${side('b', g.tb, 1)}</div>`;
 }
 
 function viewRounds() {
-  const types = TYPES(), n = COURTS();
+  const types = TYPES(), n = GAMES(), times = stageTimes();
   const cols = types.map((type, idx) => {
-    const r = S.rounds[idx], head = extra => `<div class="colh ${type}"><div><div class="t">Round ${idx + 1}</div><span class="tag ${type}">${type === 'random' ? 'Random pairs' : 'Swiss'}</span></div>${extra}</div>`;
+    const tm = times[idx], when = `<div class="when ${tm.actual ? 'real' : ''}">${clock(tm.start)} – ${clock(tm.end)}${tm.actual ? ' ✓' : ''}${tm.brk ? ` · then ${tm.brk} min break` : ''}</div>`;
+    const r = S.rounds[idx], head = extra => `<div class="colh ${type}"><div><div class="t">Round ${idx + 1}</div><span class="tag ${type}">${type === 'random' ? 'Random pairs' : 'Swiss'}</span>${when}</div>${extra}</div>`;
     if (r) {
       const canReshuffle = type === 'random' && idx === S.rounds.length - 1 && r.courts.every(g => g.a == null && g.b == null) && !S.playoff;
       return `<div class="col">${head(canReshuffle ? `<button class="b ghost" data-act="reshuffle" title="Reshuffle this round">↻ Reshuffle</button>` : `<span class="k">${r.courts.filter(done).length}/${n} done</span>`)}
@@ -470,7 +560,7 @@ function viewRounds() {
     }
     const prev = S.rounds[idx - 1];
     const body = idx !== S.rounds.length ? 'Locked' : !prev || roundDone(prev) ? `<button class="b big" data-act="gen">Generate Round ${idx + 1}</button>`
-      : `Waiting on Round ${idx} scores<br><b>${prev.courts.filter(done).length}/${n}</b> courts done`;
+      : `Waiting on Round ${idx} scores<br><b>${prev.courts.filter(done).length}/${n}</b> games done`;
     return `<div class="col">${head('')}<div class="wait">${body}</div></div>`;
   });
   const back = S.playoff ? 'Unlocks the playoff teams and clears playoff scores.'
@@ -480,6 +570,7 @@ function viewRounds() {
   if (S.rounds.length === types.length && S.rounds.every(roundDone) && !S.playoff)
     html += `<div class="row"><button class="b big" data-act="lock">Lock playoff teams →</button><span class="mut">Top ${P() / 2} pairs form the upper bracket, bottom ${P() / 2} the lower. Pairs stay together from here on.</span></div>`;
   if (S.playoff) html = `<div class="note">Playoff teams are locked. Changing a score here updates standings, not the playoff teams.</div>` + html;
+  if (COURTS() < n) html = `<div class="note">${n} games a round on ${COURTS()} court${COURTS() > 1 ? 's' : ''}: ${n - COURTS()} game${n - COURTS() > 1 ? 's' : ''} wait${n - COURTS() > 1 ? '' : 's'} for a free court each round, and those pairs sit out until then. The next game in line takes the next court that frees up.</div>` + html;
   return html;
 }
 
@@ -502,7 +593,8 @@ function bracketMatch(m, court, locked) {
       <div class="nm">${seed == null ? `<div class="mut">${tbd}</div>` : lines(m.bk.teams[seed])}</div>${cells}${bo > 1 ? `<div class="sw">${known ? (side ? m.b : m.a) : ''}</div>` : ''}</div>`;
   };
   const gh = bo > 1 ? `<div class="gh" style="grid-template-columns:${cols}"><span></span><span></span>${games.slice(0, bo).map((_, i) => `<span>G${i + 1}</span>`).join('')}<span>Wins</span></div>` : '';
-  return `<div class="mlabel"><span>${matchLabel(m)}</span><span>Court ${court} · Bo${bo}</span></div><div class="mx">${gh}${row(0)}${row(1)}</div>`;
+  const where = court != null ? (m.win == null ? `<b class="oncourt">Court ${court}</b>` : `Court ${court}`) : known && m.win == null ? '<b class="inline">Waiting for a court</b>' : '';
+  return `<div class="mlabel"><span>${matchLabel(m)}</span><span>${where}${where ? ' · ' : ''}Bo${bo}</span></div><div class="mx">${gh}${row(0)}${row(1)}</div>`;
 }
 
 function viewPlayoffs() {
@@ -511,10 +603,12 @@ function viewPlayoffs() {
   try { return playoffsHtml(locked); } finally { S.playoff = saved; }
 }
 function playoffsHtml(locked) {
-  const sel = name => `<span>${plural(name)}: best of <select id="bo-${name.replace(/ /g, '')}" data-k="bo" data-r="${name}">${[1, 3].map(n => `<option ${boFor(name) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></span>`;
+  const times = stageTimes().slice(TYPES().length);
+  const sel = (name, r) => `<span>${plural(name)} <b class="when-i">${clock(times[r].start)}</b>: best of <select id="bo-${name.replace(/ /g, '')}" data-k="bo" data-r="${name}">${[1, 3].map(n => `<option ${boFor(name) === n ? 'selected' : ''}>${n}</option>`).join('')}</select></span>`;
   let html = `<div class="ctl">${playoffNames().map(sel).join('')}${locked ? `<button class="b ghost" data-act="unlock">Unlock teams</button>` : ''}</div>`;
   if (!locked) html += `<div class="note">Projected from current standings. Teams lock after Round ${TYPES().length} from the Pool &amp; Swiss tab.</div>`;
-  const plan = courtPlan();
+  if (!locked) assignCourts(); // preview: show which matches would start on courts
+  const map = S.playoff.courts ?? {};
   for (const [k, cls] of [['upper', 'up'], ['lower', 'low']]) {
     const bk = S.playoff[k], st = bracketState(bk), nr = st.rounds.length, rows = st.rounds[0].length;
     // each round as wide as its game boxes need, leaving the names about 150px
@@ -522,7 +616,7 @@ function playoffsHtml(locked) {
     let cells = '';
     st.rounds.forEach((round, r) => round.forEach((m, j) => {
       const span = 2 ** r, rowPos = `grid-row:${j * span + 1} / span ${span}`;
-      cells += `<div style="grid-column:${2 * r + 1};${rowPos}">${bracketMatch({ ...m, k, bk }, plan[`${k}-${r}-${j}`], locked)}</div>`;
+      cells += `<div style="grid-column:${2 * r + 1};${rowPos}">${bracketMatch({ ...m, k, bk }, map[mkey(k, r, j)] ?? null, locked)}</div>`;
       if (r) cells += `<div class="conn" style="grid-column:${2 * r};${rowPos}"></div>`;
     }));
     cells += `<div class="conn2" style="grid-column:${2 * nr};grid-row:1 / span ${rows}"></div>
@@ -560,11 +654,15 @@ function viewSetup() {
   const pick = (name, values, label) => `<label class="cfg"><span>${label}</span><select id="cfg-${name}" data-k="cfg" data-f="${name}" ${started ? 'disabled' : ''}>
       ${values.map(v => `<option ${c[name] === v ? 'selected' : ''}>${v}</option>`).join('')}</select></label>`;
   const range = ([lo, hi], step = 1) => [...Array((hi - lo) / step + 1).keys()].map(i => lo + i * step);
-  const names = playoffNames().map(plural).join(' → ');
+  const names = playoffNames().map(plural).join(' → '), wait = k - c.courts;
+  const courtsNote = wait > 0
+    ? `<b class="inline">${k} games a round on ${c.courts} court${c.courts > 1 ? 's' : ''}: ${wait} game${wait > 1 ? 's wait' : ' waits'} for a free court each round (${wait * 4} pairs sit out at a time).</b>`
+    : `Everyone plays at once on ${k} courts.`;
   return `<h2>Format</h2><div class="cfg-row">
-      ${pick('pairs', range(LIMITS.pairs, 4), 'Pairs')}${pick('random', range(LIMITS.random), 'Random rounds')}${pick('swiss', range(LIMITS.swiss), 'Swiss rounds')}</div>
-    <p class="mut">${c.pairs * 2} players on ${k} court${k > 1 ? 's' : ''}, teams of 2 pairs. ${c.random + c.swiss} rounds, then an upper and a lower bracket of ${k} teams each (${names}${bracketSize(k) > k ? ', top seeds get byes' : ''}).
+      ${pick('pairs', range(LIMITS.pairs, 4), 'Pairs')}${pick('courts', range([1, k]), 'Courts')}${pick('random', range(LIMITS.random), 'Random rounds')}${pick('swiss', range(LIMITS.swiss), 'Swiss rounds')}</div>
+    <p class="mut">${c.pairs * 2} players, teams of 2 pairs. ${courtsNote} ${c.random + c.swiss} rounds, then an upper and a lower bracket of ${k} teams each (${names}${bracketSize(k) > k ? ', top seeds get byes' : ''}).
       ${started ? '<br>The format is locked once Round 1 starts. Reset to change it.' : ''}</p>
+    ${viewSchedule()}
     <h2>Pairs</h2><div class="pairs">${S.pairs.map((p, i) => `<label><b>${i + 1}</b>
       <input id="n-${i}-0" data-k="name" data-i="${i}" data-j="0" placeholder="${defaultName(i, 0)}" value="${esc(p[0])}">
       <input id="n-${i}-1" data-k="name" data-i="${i}" data-j="1" placeholder="${defaultName(i, 1)}" value="${esc(p[1])}"></label>`).join('')}</div>
@@ -575,6 +673,23 @@ function viewSetup() {
       <label class="b ghost" style="display:inline-block;cursor:pointer">Import JSON<input type="file" accept=".json" data-k="import" hidden></label>
       <button class="b danger" data-act="reset">Reset everything</button></div>
     <p class="mut">Everything is saved in this browser only. Nobody else sees or changes it. Export a backup before the event.</p>`;
+}
+
+function viewSchedule() {
+  const sc = S.schedule, times = stageTimes();
+  const stageOpts = sel => times.slice(0, -1).map((t, i) => `<option value="${i}" ${sel === i ? 'selected' : ''}>${t.name}</option>`).join('');
+  const rows = times.map(t => `<tr class="${t.actual ? 'real' : ''}"><td>${t.name}</td><td class="n">${clock(t.start)}</td><td class="n">${clock(t.end)}${t.actual ? ' ✓' : ''}</td>
+      <td class="mut">${t.waves > 1 ? `${t.games} ${t.bo ? 'matches' : 'games'} in ${t.waves} waves` : `${t.games} ${t.bo ? 'matches' : 'games'} at once`}${t.bo === 3 ? ', best of 3 counted as 3 games' : ''}</td></tr>`
+    + (t.brk ? `<tr class="brk"><td colspan="4">☕ Break · ${t.brk} min</td></tr>` : '')).join('');
+  return `<h2>Schedule</h2><div class="cfg-row">
+      <label class="cfg"><span>Start time</span><input id="sc-start" type="time" data-k="sched" data-f="start" value="${sc.start}"></label>
+      <label class="cfg"><span>Minutes per game</span><input id="sc-gameMin" type="number" min="${LIMITS.gameMin[0]}" max="${LIMITS.gameMin[1]}" data-k="sched" data-f="gameMin" value="${sc.gameMin}"></label>
+      <div class="cfg breaks"><span>Breaks</span>${sc.breaks.map((b, i) => `<div class="brow">After <select id="br-${i}-after" data-k="brk" data-i="${i}" data-f="after">${stageOpts(b.after)}</select>
+        <input id="br-${i}-min" type="number" min="1" max="240" data-k="brk" data-i="${i}" data-f="min" value="${b.min}"> min
+        <button class="b ghost x" data-act="del-break" data-i="${i}" title="Remove break">✕</button></div>`).join('')}
+        <button class="b ghost" data-act="add-break">+ Add break</button></div></div>
+    <table class="sched"><tr><th>Stage</th><th class="n">Starts</th><th class="n">Ends</th><th></th></tr>${rows}</table>
+    <p class="mut">Predicted from the start time, ${sc.gameMin} minutes per game and ${COURTS()} court${COURTS() > 1 ? 's' : ''}. When a round finishes, its real finish time (✓) is used and everything after it moves.</p>`;
 }
 
 function render(focus = document.activeElement?.id) {
@@ -588,7 +703,7 @@ function render(focus = document.activeElement?.id) {
   if (el) {
     if (typing != null && el.value !== typing) el.value = typing;
     el.focus();
-    if (typing != null) el.setSelectionRange(typing.length, typing.length); // keep typing at the end, not the start
+    if (typing != null && el.type === 'text') el.setSelectionRange(typing.length, typing.length); // keep typing at the end, not the start
     if (el.dataset.k) el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 }
@@ -600,7 +715,7 @@ const flush = () => { pressing = false; if (pending) { pending = false; setTimeo
 document.addEventListener('pointerdown', () => { pressing = true; }, true);
 document.addEventListener('pointerup', flush, true);
 document.addEventListener('pointercancel', flush, true);
-const commit = () => { save(); if (pressing) pending = true; else setTimeout(render); }; // defer so Tab focus lands first
+const commit = () => { assignCourts(); stampFinishes(); save(); if (pressing) pending = true; else setTimeout(render); }; // defer so Tab focus lands first
 
 // ---------- events ----------
 const num = v => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(99, Math.max(0, n)) : null; };
@@ -618,6 +733,8 @@ document.addEventListener('click', e => {
     else if (last && (last.courts.every(g => g.a == null && g.b == null) || confirm(`Go back a round? Round ${S.rounds.length} and its scores will be deleted.`))) S.rounds.pop();
   }
   if (act === 'lock') { lockPlayoffs(); S.tab = 'playoffs'; }
+  if (act === 'add-break') S.schedule.breaks.push({ after: Math.max(0, TYPES().length - 1), min: 15 }); // default: before the playoffs
+  if (act === 'del-break') S.schedule.breaks.splice(+t.dataset.i, 1);
   if (act === 'unlock' && confirm('Unlock playoff teams and clear all playoff scores?')) S.playoff = null;
   if (act === 'reset' && confirm('Reset everything? This deletes all rounds, scores, playoff results and names, and sets the format back to 16 pairs, 2 random and 3 Swiss rounds.')
     && confirm('Are you really sure? There is no undo. Export a backup first if you might need this data.')
@@ -644,9 +761,21 @@ document.addEventListener('change', e => {
       if (confirm('Replace the current tournament with this file? Everything entered now will be lost.')) { S = x; commit(); }
     });
   }
+  if (d.k === 'sched') {
+    const v = d.f === 'start' ? e.target.value : +e.target.value;
+    if (d.f === 'start' ? /^\d\d:\d\d$/.test(v) : inRange(v, LIMITS.gameMin)) S.schedule[d.f] = v;
+    return commit();
+  }
+  if (d.k === 'brk') {
+    const v = +e.target.value, b = S.schedule.breaks[+d.i];
+    if (d.f === 'after' || inRange(v, LIMITS.breakMin)) b[d.f] = v;
+    return commit();
+  }
   if (d.k === 'cfg') {
     const next = { ...S.config, [d.f]: +e.target.value };
     if (S.rounds.length) return render();
+    // changing pairs keeps "all courts" if you had all of them, and never more courts than games
+    if (d.f === 'pairs') next.courts = S.config.courts === S.config.pairs / 4 ? next.pairs / 4 : Math.min(S.config.courts, next.pairs / 4);
     if (!validConfig(next)) { alert('There has to be at least one round.'); return render(); }
     S.config = next;
     S.pairs = Array.from({ length: next.pairs }, (_, i) => S.pairs[i] ?? ['', '']); // keep names already typed
@@ -675,7 +804,7 @@ document.addEventListener('change', e => {
   }
   commit();
 });
-render();
+assignCourts(); render();
 </script>
 </body>
 </html>

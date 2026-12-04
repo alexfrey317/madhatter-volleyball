@@ -4,7 +4,7 @@ const html = fs.readFileSync(process.argv[2], 'utf8');
 const logic = html.slice(html.indexOf('<script>') + 8, html.indexOf('// ---------- rendering'));
 const ctx = { localStorage: { getItem: () => null, setItem() {} }, console };
 vm.createContext(ctx);
-vm.runInContext(logic + '\nthis.api = { get S() { return S; }, set S(v) { S = v; }, fresh, ranked, stats, genRound, playoffTeams, makePlayoff, series, bracketState, seedOrder, courtPlan, valid, pairName };', ctx);
+vm.runInContext(logic + '\nthis.api = { get S() { return S; }, set S(v) { S = v; }, fresh, ranked, stats, genRound, playoffTeams, makePlayoff, series, bracketState, seedOrder, assignCourts, stampFinishes, stageTimes, clock, valid, pairName };', ctx);
 const A = ctx.api;
 const order = () => A.ranked().map(s => s.i + 1);        // 1-based pair numbers
 const game = (ta, tb, a, b) => ({ ta: ta.map(p => p - 1), tb: tb.map(p => p - 1), a, b });
@@ -107,7 +107,8 @@ t('32 pairs: 8 courts, quarterfinals, every match on its own court at the start'
   const st = A.bracketState(A.S.playoff.upper);
   eq(st.rounds.map(r => r.map(m => m.name)[0]), ['Quarterfinal', 'Semifinal', 'Final']);
   eq(st.rounds[0].map(m => m.seeds), [[0, 7], [3, 4], [1, 6], [2, 5]]);
-  const plan = A.courtPlan(), first = Object.entries(plan).filter(([k]) => k.split('-')[1] === '0').map(([, c]) => c);
+  A.assignCourts();
+  const first = Object.entries(A.S.playoff.courts).filter(([k]) => k.split('-')[1] === '0').map(([, c]) => c);
   eq([...first].sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8], 'all 8 quarterfinals on different courts');
   playAll(); assert.strictEqual(A.bracketState(A.S.playoff.upper).champ, 0, 'top seed wins when every top team wins');
 });
@@ -119,9 +120,9 @@ t('20 pairs: 5 teams a bracket, top seeds get byes, no court double-booked', () 
   const st = A.bracketState(A.S.playoff.upper);
   eq(st.rounds[0].map(m => m.bye), [true, false, true, true], 'seeds 1, 2, 3 get byes; 4 plays 5');
   eq(st.rounds[1].map(m => m.seeds.map(s => s === null ? null : s + 1)), [[1, null], [2, 3]], 'seeds 2 and 3 meet straight away');
-  const plan = A.courtPlan();
+  A.assignCourts();
   // matches playable at the same moment must be on different courts
-  const startNow = ['upper', 'lower'].flatMap(k => A.bracketState(A.S.playoff[k]).rounds.flat().filter(m => m.known && m.win == null).map(m => plan[`${k}-${m.r}-${m.j}`]));
+  const startNow = ['upper', 'lower'].flatMap(k => A.bracketState(A.S.playoff[k]).rounds.flat().filter(m => m.known && m.win == null).map(m => A.S.playoff.courts[`${k}-${m.r}-${m.j}`]));
   assert.strictEqual(new Set(startNow).size, startNow.length, 'no court double-booked: ' + startNow);
   assert(startNow.every(c => c >= 1 && c <= 5));
   playAll(); assert.strictEqual(A.bracketState(A.S.playoff.lower).champ, 0);
@@ -143,27 +144,54 @@ t('old saves (fixed 16-pair format) still load', () => {
   const old = { tab: 'playoffs', pairs: Array.from({ length: 16 }, () => ['', '']), rounds: [], bestOf: { semi: 1, final: 3 },
     playoff: { upper: { teams: [[0, 7], [1, 6], [2, 5], [3, 4]], semis: [[0, 1, 2].map(() => ({ a: null, b: null })), [0, 1, 2].map(() => ({ a: null, b: null }))], final: [0, 1, 2].map(() => ({ a: null, b: null })) },
       lower: { teams: [[8, 15], [9, 14], [10, 13], [11, 12]], semis: [[0, 1, 2].map(() => ({ a: null, b: null })), [0, 1, 2].map(() => ({ a: null, b: null }))], final: [0, 1, 2].map(() => ({ a: null, b: null })) } } };
-  assert(A.valid(old)); eq(old.config, { pairs: 16, random: 2, swiss: 3 }); eq(old.bestOf, { Semifinal: 1, Final: 3 });
+  assert(A.valid(old)); eq(old.config, { pairs: 16, random: 2, swiss: 3, courts: 4 }); assert(old.schedule.gameMin === 20); eq(old.bestOf, { Semifinal: 1, Final: 3 });
   assert(!A.valid({ ...A.fresh(), config: { pairs: 18, random: 2, swiss: 3 } }), 'pairs must be a multiple of 4');
 });
 
-t('every size 8-40: finishing matches in any order never puts two live matches on one court', () => {
-  for (let pairs = 8; pairs <= 40; pairs += 4) for (let trial = 0; trial < 30; trial++) {
-    A.S = A.fresh({ pairs, random: 1, swiss: 0 });
+t('every size 8-40 and court count: courts are never double-booked and never left idle while a match waits', () => {
+  for (let pairs = 8; pairs <= 40; pairs += 4) for (let courts = 1; courts <= pairs / 4; courts++) for (let trial = 0; trial < 8; trial++) {
+    A.S = A.fresh({ pairs, random: 1, swiss: 0, courts });
     A.S.playoff = A.makePlayoff();
-    const courts = pairs / 4;
     for (;;) {
-      const plan = A.courtPlan();
-      const live = ['upper', 'lower'].flatMap(k => A.bracketState(A.S.playoff[k]).rounds.flat().filter(m => m.known && m.win == null).map(m => ({ k, m, c: plan[`${k}-${m.r}-${m.j}`] })));
+      A.assignCourts();
+      const map = A.S.playoff.courts;
+      const live = ['upper', 'lower'].flatMap(k => A.bracketState(A.S.playoff[k]).rounds.flat().filter(m => m.known && m.win == null).map(m => ({ k, m, c: map[`${k}-${m.r}-${m.j}`] ?? null })));
       if (!live.length) break;
-      const cs = live.map(x => x.c);
-      assert.strictEqual(new Set(cs).size, cs.length, `${pairs} pairs: court clash ${cs}`);
-      assert(cs.every(c => c >= 1 && c <= courts), `${pairs} pairs: court out of range ${cs}`);
-      const pick = live[Math.floor(Math.random() * live.length)], g = A.S.playoff[pick.k].rounds[pick.m.r][pick.m.j];
+      const on = live.filter(x => x.c != null).map(x => x.c);
+      assert.strictEqual(new Set(on).size, on.length, `${pairs}p/${courts}c: court clash ${on}`);
+      assert(on.every(c => c >= 1 && c <= courts), `${pairs}p/${courts}c: court out of range ${on}`);
+      assert.strictEqual(on.length, Math.min(courts, live.length), `${pairs}p/${courts}c: a court sits idle while a match waits`);
+      const playing = live.filter(x => x.c != null), pick = playing[Math.floor(Math.random() * playing.length)], g = A.S.playoff[pick.k].rounds[pick.m.r][pick.m.j];
       const w = Math.random() < 0.5; g[0] = g[1] = { a: w ? 21 : 10, b: w ? 10 : 21 };
     }
     for (const k of ['upper', 'lower']) assert(A.bracketState(A.S.playoff[k]).champ != null, `${pairs} pairs: no champion`);
   }
+});
+
+t('pool round on fewer courts: extra games wait and take the court that frees up', () => {
+  A.S = A.fresh({ pairs: 16, random: 2, swiss: 3, courts: 3 });
+  A.genRound(); A.assignCourts();
+  const r = A.S.rounds[0];
+  eq(r.courts.map(g => g.court ?? null), [1, 2, 3, null], 'game 4 waits');
+  r.courts[1].a = 21; r.courts[1].b = 15; A.assignCourts();
+  eq(r.courts.map(g => g.court ?? null), [1, 2, 3, 2], 'game 4 takes court 2, game 2 keeps it as where it was played');
+  r.courts[1].a = null; A.assignCourts(); // un-finishing game 2 must not put two live games on court 2
+  const live = r.courts.filter(g => g.a == null || g.b == null).map(g => g.court).filter(c => c != null);
+  assert.strictEqual(new Set(live).size, live.length, 'no clash after an edit: ' + live);
+});
+
+t('predicted times: waves on fewer courts, breaks, best of 3, and real finish times', () => {
+  A.S = A.fresh({ pairs: 16, random: 2, swiss: 3, courts: 3 });
+  A.S.schedule = { start: '18:00', gameMin: 20, breaks: [{ after: 4, min: 15 }] };
+  const t = A.stageTimes(), at = i => [A.clock(t[i].start), A.clock(t[i].end)].join('-');
+  eq(t.map(x => x.name), ['Round 1', 'Round 2', 'Round 3', 'Round 4', 'Round 5', 'Semifinals', 'Finals']);
+  eq([at(0), at(4)], ['6:00 PM-6:40 PM', '8:40 PM-9:20 PM'], '4 games on 3 courts = 2 waves of 20 min');
+  eq([at(5), at(6)], ['9:35 PM-10:15 PM', '10:15 PM-11:15 PM'], '15 min break, 4 semis in 2 waves, 2 finals best of 3 = 60 min');
+  A.S.config.courts = 4;
+  eq(A.clock(A.stageTimes()[0].end), '6:20 PM', 'one wave with 4 courts');
+  // Round 1 really finished at 6:31 PM: everything after starts from there
+  const d = new Date(); d.setHours(18, 31, 0, 0); A.S.rounds = [{ type: 'random', courts: [], doneAt: d.getTime() }];
+  eq([A.clock(A.stageTimes()[0].end), A.clock(A.stageTimes()[1].start)], ['6:31 PM', '6:31 PM']);
 });
 
 console.log(`\n${pass} checks passed`);
